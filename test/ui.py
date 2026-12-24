@@ -44,6 +44,9 @@ with sync_playwright() as p:
     ok(g.locator('.mj b:has-text("<b>")').count()>0,'names shown as plain text'); g.wait_for_timeout(100); g.screenshot(path='out/s2b.png'); ok(over(g) and not small(g),'full list fits '+str(small(g)))
     h0=g.locator('#sheet').bounding_box()['height']; g.click('#grab'); g.wait_for_timeout(400); h1=g.locator('#sheet').bounding_box()['height']; ok(h1>h0+100,'panel opens up when its handle is tapped')
     gb=g.locator('#grab').bounding_box(); g.mouse.move(200,gb['y']+12); g.mouse.down(); g.mouse.move(200,gb['y']+620,steps=6); g.mouse.up(); g.wait_for_timeout(400); ok(g.locator('#sheet').bounding_box()['height']<200,'panel can be dragged down to see the map'); g.click('#grab'); g.wait_for_timeout(400)
+    # a quick flick: every movement lands before the screen is drawn again
+    flick=lambda dy:g.evaluate("dy=>{const e=document.querySelector('#grab'),y=e.getBoundingClientRect().y+12,f=(t,c)=>e.dispatchEvent(new PointerEvent(t,{pointerId:1,clientY:c,bubbles:true}));f('pointerdown',y);f('pointermove',y+dy);f('pointerup',y+dy);e.click()}",dy)
+    h0=g.locator('#sheet').bounding_box()['height']; flick(300); g.wait_for_timeout(400); ok(g.locator('#sheet').bounding_box()['height']<200,'a quick flick down lowers the panel'); g.evaluate("document.querySelector('#grab').click()"); g.wait_for_timeout(400); ok(abs(g.locator('#sheet').bounding_box()['height']-h0)<2,'and a tap brings it back')
     x0=g.locator('.pin.start i').bounding_box()['x']; g.mouse.move(60,330); g.mouse.down(); g.mouse.move(130,330,steps=5); g.mouse.up(); g.wait_for_timeout(100); ok(abs(g.locator('.pin.start i').bounding_box()['x']-x0-70)<3 and not g.locator('dialog[open]').count(),'map can be dragged')
     y0=[g.locator(q).bounding_box()['y'] for q in ('.pin.start i','.pin.end i')]; g.click('[aria-label="Zoom in"]'); g.wait_for_timeout(100); y1=[g.locator(q).bounding_box()['y'] for q in ('.pin.start i','.pin.end i')]; ok(abs((y1[1]-y1[0])/(y0[1]-y0[0])-2)<.05,'zoom in doubles the map')
     g.click('.mj .open >> nth=0'); ok('You reach it at' in g.inner_text('dialog') and g.locator('dialog a:has-text("Directions")').count()==1,'a masjid opens with directions'); g.click('dialog >> text=Close')
@@ -63,6 +66,7 @@ with sync_playwright() as p:
     g2.unroute('https://nominatim.openstreetmap.org/**'); g2.route('https://nominatim.openstreetmap.org/**',lambda r:r.abort()); g2.click('[aria-label="New journey"]'); search(g2,'Bidar'); ok(g2.wait_for_selector('[role=alert]').inner_text().startswith("Couldn't reach"),'no internet explained')
     a=page(True,'dark',360); a.click('#nav >> text=Silence'); a.click('text=Turn on'); a.wait_for_timeout(50); a.clock.run_for(400); a.screenshot(path='out/s6.png'); ok(over(a) and a.is_visible('text=Finish setup'),'Android switch and setup')
     a.click('#nav >> text=Journey'); search(a); pick(a); a.wait_for_selector('.leg'); a.click('text=Remind me before each stop'); ks=a.evaluate("calls.map(c=>c[0])"); ok(ks.count('remind')>=2 and 'saveMasjids' in ks,'Android: masjids saved for silencing, a reminder for each stop'); a.wait_for_timeout(200); a.screenshot(path='out/s7.png'); ok(over(a) and not small(a),'small dark phone fits '+str(small(a)))
+    tiny=page(w=320); search(tiny); pick(tiny); tiny.wait_for_selector('.leg'); tiny.wait_for_timeout(200); tiny.screenshot(path='out/s9.png'); ok(over(tiny) and not small(tiny),'narrowest phone fits '+str(small(tiny)))
     w=page(w=1180); w.click('text=See an example'); w.wait_for_timeout(200); w.screenshot(path='out/s8.png'); ok(over(w) and w.locator('#sheet').bounding_box()['width']==400,'iPad puts the panel beside the map')
     # live-map behaviour: servers that fail once, long lists, places that may not be masjids
     f=page(); f.unroute('https://overpass**/**'); n=[0]; many=osm+"node\t900\t17.383\t78.4867\tAlamgiri\t\t\t\n"
@@ -77,5 +81,5 @@ with sync_playwright() as p:
     d.reload(); ok('No masjid is on the map' not in d.inner_text('#body'),'still honest after reopening'); down[0]=False
     if d.locator('text=Look for masjids again').count(): d.click('text=Look for masjids again'); d.wait_for_timeout(300)
     ok(d.locator('.stop').count()>0,'masjids can be loaded later without planning again')
-    for x in (g,g2,a,f,d,w): ok(not x.errs,'no script errors '+str(x.errs))
+    for x in (g,g2,a,f,d,w,tiny): ok(not x.errs,'no script errors '+str(x.errs))
 print('ALL PASS' if not fail else fail); sys.exit(len(fail))

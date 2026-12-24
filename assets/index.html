@@ -35,7 +35,7 @@ label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}.two{displa
 #credit{position:absolute;right:6px;top:calc(6px + env(safe-area-inset-top));font-size:12px;padding:2px 6px;border-radius:5px;background:#fffd;color:#24424a;text-decoration:none;z-index:4}
 #tools{position:absolute;right:12px;bottom:calc(var(--h,46%) + 14px);display:grid;gap:8px;z-index:4}#tools button{width:48px;padding:0;background:var(--bg);box-shadow:var(--lift);color:var(--ink)}
 #over{position:absolute;left:12px;right:12px;top:calc(28px + env(safe-area-inset-top));z-index:5;pointer-events:none}#over>*{pointer-events:auto}
-.bar{display:flex;align-items:center;gap:4px;background:var(--bg);border-radius:16px;box-shadow:var(--lift);padding:8px 14px 8px 6px}.bar h1{font-size:18px;letter-spacing:0}.bar .back{background:none;color:var(--ink);width:48px;padding:0}
+.bar{display:flex;align-items:center;gap:4px;background:var(--bg);border-radius:16px;box-shadow:var(--lift);padding:8px 14px 8px 6px}.bar h1{font-size:18px;letter-spacing:0}.bar .back{background:none;color:var(--ink);flex:none;width:48px;padding:0}
 
 /* bottom panel */
 #sheet{position:absolute;left:0;right:0;bottom:0;height:var(--h,46%);max-height:100%;background:var(--bg);border-radius:22px 22px 0 0;box-shadow:0 -3px 18px #0003;display:flex;flex-direction:column;z-index:6;transition:height .2s ease-out}#sheet.drag{transition:none}
@@ -502,7 +502,7 @@ function draw() {
   const g = $('#grab'), sheet = $('#sheet'), snap = s => { st.snap = s; $('#stage').style.setProperty('--h', size()); g.setAttribute('aria-label', s === 'full' ? 'Make this panel smaller' : 'Make this panel bigger'); }; let from = null, dragged = false;
   g.addEventListener('pointerdown', e => { from = [e.clientY, sheet.offsetHeight]; dragged = false; g.setPointerCapture(e.pointerId); });
   g.addEventListener('pointermove', e => { if (!from || (!dragged && Math.abs(e.clientY - from[0]) < 6)) return; dragged = true; sheet.classList.add('drag'); $('#stage').style.setProperty('--h', Math.max(100, from[1] + from[0] - e.clientY) + 'px'); });
-  const end = () => { if (!from) return; from = null; sheet.classList.remove('drag'); if (dragged) { const f = sheet.offsetHeight / $('#stage').clientHeight; snap(f < 0.32 ? 'peek' : f < 0.7 ? 'half' : 'full'); } };
+  const end = () => { if (!from) return; from = null; const f = sheet.offsetHeight / $('#stage').clientHeight; /* measure before the slide animation is back on, or a quick flick reads the old height */ sheet.classList.remove('drag'); if (dragged) { snap(f < 0.32 ? 'peek' : f < 0.7 ? 'half' : 'full'); } };
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
   g.addEventListener('click', () => { if (dragged) { dragged = false; return; } snap(st.snap === 'peek' ? 'half' : st.snap === 'half' ? 'full' : 'peek'); });
 }
