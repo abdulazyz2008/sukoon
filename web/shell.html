@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sukoon</title>
+<meta name="claude:search" content="Sukoon is a prayer companion for journeys. A person enters where they are going and sees which prayers fall on the way, which masjids are near the road, when they would reach each one and its jamaat time. It also lists nearby masjids and quietens the phone at a masjid. Teal header, prayer-coloured road timeline, three bottom tabs. Mosque finder, salah travel planner.">
+<meta name="theme-color" content="#0B4F5A">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1719);--ink:light-dark(#10292e,#eaf3f3);--soft:light-dark(#4a6468,#a3babd);--field:light-dark(#e4f0ef,#17292c);--line:light-dark(#c9dcdb,#29403f);--top:light-dark(#0b4f5a,#08383f);--act:light-dark(#d9432a,#ff7a5f);--onact:light-dark(#fff,#2a0b04);--link:light-dark(#0b6472,#7fd0d9);
+--p0:#5c6fc0;--p1:#2f9fc4;--p2:#dd9a1c;--p3:#df5c3c;--p4:#3f468f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}.in{max-width:680px;margin:auto;padding:20px 18px 36px}
+.top{background:var(--top);color:#fff}.top .in{padding:18px 18px 22px}
+h1{font-size:30px;line-height:1.1;margin:0 0 4px;letter-spacing:-.01em;text-wrap:balance}h2{font-size:21px;margin:0}h3{font-size:18px;margin:0}p{margin:6px 0}
+.soft{color:var(--soft)}.top p{color:#cfe6e6}.s{font-size:14px}
+button,.btn{font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;min-height:48px;padding:12px 16px;border:0;border-radius:10px;background:var(--field);color:var(--link);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.go{background:var(--act);color:var(--onact)}.wide{width:100%}button:disabled{opacity:.6}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+input,select,textarea{font-family:inherit;font-size:16px;line-height:1.3;width:100%;min-height:48px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.row>*{flex:1 1 130px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;color:var(--soft);border-radius:0;min-height:56px;border-top:3px solid transparent;margin-top:-1px}nav button[aria-current=page]{color:var(--link);border-color:var(--link)}
+.road{margin-top:22px}.leg{display:grid;grid-template-columns:14px 1fr;gap:16px}.leg>i{background:var(--c,var(--line));display:block}.leg:first-child>i{border-radius:7px 7px 0 0}.leg:last-child>i{border-radius:0 0 7px 7px}.leg>div{padding:4px 0 26px}.end>div{padding:4px 0}
+.stop{background:var(--field);border-radius:12px;padding:15px;margin-top:12px}.stop button,.stop .btn{background:var(--bg);border:1px solid var(--line)}.when{display:flex;gap:22px;margin:10px 0 2px}.when b{display:block;font-size:24px;line-height:1.15}.when span{font-size:14px;color:var(--soft)}
+.warn{color:light-dark(#a3300f,#ffa48f)}.good{color:light-dark(#0b6472,#7fd0d9);font-weight:600}
+details{margin-top:12px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--link);font-weight:600}
+.item{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}.item button,.item .btn{padding:10px 13px;min-height:44px;flex:none}
+.msg{padding:12px 14px;border-radius:10px;background:var(--field);margin-top:14px}
+dialog{border:0;border-radius:16px;padding:20px;width:min(440px,calc(100vw - 28px));max-height:88vh;overflow:auto;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0009}
+ol{padding-left:22px}li{margin:7px 0}.log{white-space:pre-line}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<main id="main"></main>
+<nav id="nav"><button data-t="trip">Journey</button><button data-t="near">Nearby</button><button data-t="quiet">Silence</button></nav>
+<dialog id="dlg"></dialog>
+<script>/*CORE*/</script>
+<script>/*APP*/</script>
+</body></html>

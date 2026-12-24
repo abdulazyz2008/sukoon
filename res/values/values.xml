@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Sukoon</string>
+  <color name="ink">#17313B</color><color name="page">#F4F7F8</color><color name="accent">#0F6E7C</color>
+  <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorPrimary">@color/ink</item>
+    <item name="android:colorPrimaryDark">@color/ink</item>
+    <item name="android:colorAccent">@color/accent</item>
+    <item name="android:windowBackground">@color/page</item>
+  </style>
+</resources>

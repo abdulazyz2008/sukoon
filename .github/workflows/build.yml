@@ -1,0 +1,22 @@
+# Tests everything and builds the Android app. Download it from the run's page, under Artifacts.
+name: Build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y openjdk-21-jdk libandroid-23-java aapt apksigner zipalign dalvik-exchange
+      - run: pip install --break-system-packages playwright==1.66.1
+      - run: node test/core.test.js
+      - run: bash build.sh
+      - run: python3 test/ui.py
+      - run: python3 test/site.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sukoon-test-apk
+          path: '*.apk'
+          if-no-files-found: error

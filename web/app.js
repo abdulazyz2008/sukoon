@@ -1,0 +1,190 @@
+{
+const $ = s => document.querySelector(s), A = window.Android || null, MIN = 60000;
+const h = (tag, p = {}, ...kids) => { const e = document.createElement(tag); for (const k in p) k.startsWith('on') ? e.addEventListener(k.slice(2), p[k]) : k === 'class' ? e.className = p[k] : k === 'style' || k.includes('-') ? e.setAttribute(k, p[k]) : e[k] = p[k]; e.append(...kids.flat(9).filter(x => x != null && x !== false)); return e; };
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: kept for this visit only */ } };
+const st = { tab: load('tab', 'trip'), hanafi: load('hanafi', true), jam: load('jam', {}), trip: load('trip', null), pos: load('pos', null), near: load('near', []), to: '', from: '', leave: '', busy: '', err: '', form: false };
+const clock = t => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase().replace(/\s/g, ' ');
+const dist = m => m < 950 ? Math.max(50, Math.round(m / 50) * 50) + ' m' : (m / 1000).toFixed(1) + ' km';
+const dur = m => { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : ''); };
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const maps = m => 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + m.lat + ',' + m.lon;
+const dirs = m => h('a', { class: 'btn', href: maps(m), target: '_blank', rel: 'noopener' }, 'Directions');
+
+/* ---- outside services ---- */
+const DEMO = 'This is a preview, so live maps and location are off. The full app has them.';
+const locate = () => new Promise((ok, no) => {
+  if (window.PREVIEW) return no(new Error(DEMO));
+  if (!navigator.geolocation) return no(new Error('This browser can\'t share your location. Type your starting place instead.'));
+  navigator.geolocation.getCurrentPosition(p => { st.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; save('pos', st.pos); ok(st.pos); },
+    e => no(new Error(e.code === 1 ? 'Location is turned off for this app. Allow it in your phone\'s settings, or type your starting place.' : 'Couldn\'t find your location. Go near a window and try again, or type your starting place.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+});
+async function get(url, opt, what) {
+  if (window.PREVIEW) throw new Error(DEMO);
+  let r; try { r = await fetch(url, { ...opt, signal: AbortSignal.timeout?.(20000) }); } catch { throw new Error('Couldn\'t reach ' + what + '. Check your internet and try again.'); }
+  if (!r.ok) throw new Error(what[0].toUpperCase() + what.slice(1) + (r.status === 429 || r.status === 504 ? ' is busy. Wait a minute and try again.' : ' didn\'t answer properly. Try again shortly.')); return r;
+}
+async function place(q) {
+  const near = st.pos ? '&viewbox=' + [st.pos.lon - 5, st.pos.lat + 5, st.pos.lon + 5, st.pos.lat - 5].map(x => x.toFixed(1)) : '';
+  const a = await (await get('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=' + encodeURIComponent(q) + near, {}, 'the place search')).json();
+  if (!a.length) throw new Error('No place found for "' + q + '". Try adding the city or state.');
+  const l = a.map(x => ({ lat: +x.lat, lon: +x.lon, name: x.display_name.split(',')[0], full: x.display_name }));
+  if (l.length === 1) return l[0];
+  return new Promise((ok, no) => { let done = false; open('Which ' + q + '?', l.map(x => h('div', { class: 'item' }, h('div', {}, h('b', {}, x.name), h('div', { class: 's soft' }, x.full)), h('button', { onclick: () => { done = true; shut(); ok(x); } }, 'Choose')))); $('#dlg').onclose = () => { if (!done) no(null); }; });
+}
+async function route(a, b) {
+  const j = await (await get(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson&annotations=duration`, {}, 'the route planner')).json();
+  if (j.code !== 'Ok') throw new Error('No road route found between those two places.');
+  const r = j.routes[0], c = r.geometry.coordinates, seg = r.legs.flatMap(l => l.annotation?.duration || []), even = seg.length !== c.length - 1; let t = 0;
+  // The free planner knows roads, not traffic, so 20% is added.
+  const pts = c.map(([lo, la], i) => { if (i) t += (even ? r.duration / (c.length - 1) : seg[i - 1]) * 1.2; return [la, lo, t]; });
+  return { pts: Core.thin(pts, 400), metres: r.distance };
+}
+async function overpass(q) {
+  const body = 'data=' + encodeURIComponent('[out:csv(::type,::id,::lat,::lon,name,"name:en",building,place_of_worship;false;"\\t")][timeout:25];nwr[amenity=place_of_worship][religion=muslim](around:' + q + ');out center;'), BUSY = 'The masjid map is busy. Wait a minute and try again.'; let last;
+  // These free servers often refuse one request and accept the next, so each is tried up to three times.
+  for (let n = 0, t0 = Date.now(); n < 3 && Date.now() - t0 < 45000; n++) { if (n) await new Promise(r => setTimeout(r, n * 4000)); for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'])
+    try { const t = await (await get(host, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 'the masjid map')).text(); if (/<html|error:/i.test(t.slice(0, 600)) && !Core.parseOsm(t).length) throw new Error(BUSY); return Core.parseOsm(t); } catch (e) { last = e; } }
+  // A busy server often looks like a lost connection, so only blame the internet when the phone says it is offline.
+  throw navigator.onLine === false ? last : new Error(BUSY);
+}
+const mine = () => load('mine', []);
+const withMine = l => { const ids = new Set(l.map(m => m.id)); return [...l, ...[...mine(), ...Object.entries(st.jam).map(([id, r]) => ({ id, lat: r.lat, lon: r.lon, name: r.name }))].filter(m => !ids.has(m.id) && ids.add(m.id))]; };
+const unsure = m => m.sure === false && 'The map doesn\'t say what this is. It may not be a masjid, so check first.';
+const keep = l => { if (A && l.length) A.saveMasjids(l.map(m => [m.id, m.lat, m.lon, m.name.replace(/[\t\n]/g, ' ')].join('\t')).join('\n')); };
+
+/* ---- journey ---- */
+async function run(steps) { st.err = ''; try { await steps(); } catch (e) { if (e) st.err = e.message; } st.busy = ''; draw(); }
+const say = t => { st.busy = t; draw(); };
+const makeTrip = (from, to, depart) => run(async () => {
+  if (!from) { say('Finding where you are…'); from = { ...(await locate()), name: 'Your location', me: true }; }
+  if (typeof from === 'string') { say('Looking up ' + from + '…'); from = await place(from); }
+  if (typeof to === 'string') { say('Looking up ' + to + '…'); to = await place(to); }
+  say('Planning the road to ' + to.name + '…'); const r = await route(from, to);
+  st.trip = { from, to, depart: Math.max(depart || 0, Date.now()), pts: r.pts, metres: r.metres, masjids: [], missing: true }; save('trip', st.trip); st.form = false; $('#main').scrollTop = 0;
+  await alongRoad();
+});
+// Kept apart from the route, so a busy masjid map never costs the person their prayer times.
+async function alongRoad() {
+  say('Finding masjids along the way…'); const t = st.trip, line = Core.thin(t.pts, Math.max(800, t.metres / 200));
+  const l = await overpass('2200,' + line.map(p => p[0].toFixed(4) + ',' + p[1].toFixed(4)).join(','));
+  keep(l); t.masjids = l; delete t.missing; save('trip', t);
+}
+const example = () => {
+  const c = [[17.385, 78.4867, 0], [17.26, 78.397, 2200], [17.069, 78.205, 4000], [16.763, 78.144, 5900], [16.376, 77.938, 8000], [16.21, 77.99, 8900], [15.9, 78.08, 10900], [15.8281, 78.0373, 11800]], pts = [];
+  c.forEach((p, i) => { if (!i) return pts.push(p); const o = c[i - 1]; for (let k = 1; k <= 20; k++) pts.push(p.map((v, j) => o[j] + (v - o[j]) * k / 20)); });
+  const d = new Date(); d.setHours(15, 15, 0, 0); const m = (id, name, k, off) => ({ id: 'x' + id, name, lat: pts[k][0], lon: pts[k][1] + off / 107000, named: true });
+  st.trip = { demo: true, from: { name: 'Hyderabad' }, to: { name: 'Kurnool' }, depart: d.getTime(), pts, metres: 212761, masjids: [m(1, 'Example masjid A', 34, 250), m(2, 'Example masjid B', 44, 700), m(3, 'Example masjid C', 50, 1100), m(4, 'Example masjid D', 100, 300), m(5, 'Example masjid E', 106, 150), m(6, 'Example masjid F', 139, 200)] };
+  st.err = ''; st.form = false; draw(); $('#main').scrollTop = 0;
+};
+const demoJam = { x2: { a: '16:45', on: today() }, x4: { m: 5, on: today() } };
+const jam = m => st.jam[m.id] || (st.trip?.demo && demoJam[m.id]) || null;
+const age = r => Math.max(0, Math.round((new Date(today()) - new Date(r.on)) / 864e5));
+const checked = r => { const a = age(r); return a > 30 ? h('span', { class: 'warn' }, 'Entered ' + a + ' days ago, may have changed') : 'Entered ' + (a === 0 ? 'today' : a === 1 ? 'yesterday' : a + ' days ago'); };
+
+function stopCard(p, s) {
+  const r = jam(s.m), wait = s.wait == null ? null : Math.round(s.wait);
+  const note = wait == null ? h('p', { class: 's soft' }, 'Jamaat time not entered yet. You can still pray there until ' + clock(s.end) + '.') : wait >= 0 ? h('p', { class: 's good' }, wait < 3 ? 'You\'d arrive just in time for jamaat' : 'You\'d be ' + wait + ' min early for jamaat') : h('p', { class: 's warn' }, 'You\'d miss jamaat by ' + -wait + ' min. ' + p.name + ' stays in until ' + clock(s.end));
+  const when = h('div', { class: 'when' }, h('div', {}, h('span', {}, 'You reach it'), h('b', {}, clock(s.eta))), s.jamaat && h('div', {}, h('span', {}, 'Jamaat'), h('b', {}, clock(s.jamaat))));
+  const remind = A && !st.trip.demo && s.eta - 15 * MIN > Date.now() && h('button', { onclick: e => { A.remind(String(s.eta - 15 * MIN), p.name + ' stop in about 15 min', s.m.name + (s.jamaat ? ', jamaat ' + clock(s.jamaat) : ''), s.m.lat, s.m.lon); e.target.textContent = 'Reminder set'; e.target.disabled = true; } }, 'Remind me');
+  return h('div', { class: 'stop' }, h('h3', {}, s.m.name), h('div', { class: 's soft' }, dist(s.off) + ' off your road', r && ['. ', checked(r)]), unsure(s.m) && h('p', { class: 's warn' }, unsure(s.m)), when, note, h('div', { class: 'row' }, dirs(s.m), remind, h('button', { onclick: () => edit(s.m) }, r ? 'Edit times' : 'Add jamaat times')));
+}
+function tripView() {
+  const t = st.trip, jm = t.demo ? { ...demoJam, ...st.jam } : st.jam, r = Core.plan({ pts: t.pts, depart: t.depart, masjids: t.demo ? t.masjids : withMine(t.masjids), jamaats: jm, hanafi: st.hanafi });
+  const legs = r.prayers.map(p => {
+    const [first, ...rest] = p.stops, notes = [];
+    if (p.before != null && p.before > 15) notes.push('Already in when you leave. You can pray before setting off.');
+    if (p.after != null && p.after > 15) notes.push('Still in for ' + dur(p.after) + ' after you arrive.');
+    return h('div', { class: 'leg', style: '--c:var(--p' + p.i + ')' }, h('i'), h('div', {}, h('h2', {}, p.name), h('div', { class: 'soft' }, clock(p.start) + ' to ' + clock(p.end)), notes.map(n => h('p', { class: 's' }, n)),
+      first ? stopCard(p, first) : h('div', { class: 'msg' }, t.missing ? 'Masjids for this road haven\'t loaded yet.' : p.before != null && r.arrive > p.end - 15 * MIN && p.before < 20 ? 'Too little time left to stop on the road. Pray before you leave.' : 'No masjid is on the map near this part of the road. Plan to pray before, after or at a clean stop.'),
+      rest.length > 0 && h('details', {}, h('summary', {}, rest.length + (p.count > p.stops.length ? ' more of ' + p.count : ' more') + ' on this stretch'), rest.map(s => stopCard(p, s)))));
+  });
+  return [h('header', { class: 'top' }, h('div', { class: 'in' }, h('h1', {}, t.from.name + ' to ' + t.to.name), h('p', {}, Math.round(t.metres / 1000) + ' km. Leave ' + clock(t.depart) + ', arrive about ' + clock(r.arrive)), t.demo && h('p', {}, 'This is an example trip. The masjids and jamaat times are made up.'))),
+    h('div', { class: 'in' }, h('div', { class: 'row', style: 'margin-top:0' }, h('button', { class: 'go', disabled: !!st.busy, onclick: () => { st.form = true; draw(); } }, 'New journey'), !t.demo && h('button', { disabled: !!st.busy, onclick: () => makeTrip(null, t.to) }, 'Update from here')), status(),
+      t.missing && !st.busy && h('div', { class: 'row' }, h('button', { class: 'wide', onclick: () => run(alongRoad) }, 'Look for masjids again')),
+      h('div', { class: 'road' }, legs.length ? legs : h('p', {}, 'No prayer time falls during this journey.')),
+      h('p', { class: 's soft' }, 'Times allow 20% extra for slow roads but don\'t know live traffic. Masjid map © OpenStreetMap contributors.'))];
+}
+const status = () => st.busy ? h('div', { class: 'msg', role: 'status' }, st.busy) : st.err ? h('div', { class: 'msg warn', role: 'alert' }, st.err) : null;
+function tripForm() {
+  const go = e => { e.preventDefault(); const to = $('#to').value.trim(); if (!to) { st.err = 'Enter where you\'re going.'; return draw(); } makeTrip($('#from').value.trim() || null, to, $('#leave').value ? new Date($('#leave').value).getTime() : 0); };
+  const f = (k, lab, p) => [h('label', { htmlFor: k }, lab), h('input', { id: k, value: st[k], oninput: e => { st[k] = e.target.value; }, ...p })];
+  const pr = st.pos && Core.now(Date.now(), st.pos.lat, st.pos.lon, st.hanafi), nx = st.pos && Core.next(Date.now(), st.pos.lat, st.pos.lon, st.hanafi);
+  return [h('header', { class: 'top' }, h('div', { class: 'in' }, h('h1', {}, 'Where are you going?'), h('p', {}, nx ? (pr ? pr.name + ' is in until ' + clock(pr.end) + '. ' : '') + 'Next: ' + nx.name + ', ' + clock(nx.start) : 'See the masjids and jamaat times you\'ll pass, before you leave.'))),
+    h('div', { class: 'in' }, h('form', { onsubmit: go }, f('to', 'To', { placeholder: 'City, area or address', autocomplete: 'off', enterKeyHint: 'go' }), h('div', { class: 'two' }, h('div', {}, f('from', 'From', { placeholder: 'My location', autocomplete: 'off' })), h('div', {}, f('leave', 'Leave at (or now)', { type: 'datetime-local' }))),
+      h('div', { class: 'row' }, h('button', { class: 'go wide', disabled: !!st.busy }, 'Find masjids on the way'))), status(),
+      h('div', { class: 'row' }, st.trip && !st.trip.demo && h('button', { onclick: () => { st.form = false; draw(); } }, 'Back to ' + st.trip.to.name), h('button', { onclick: example }, 'See an example journey')), asr())];
+}
+const asr = () => [h('label', { htmlFor: 'asr' }, 'Asr time'), h('select', { id: 'asr', onchange: e => { st.hanafi = e.target.value === '1'; save('hanafi', st.hanafi); A?.setHanafi(st.hanafi); draw(); } }, h('option', { value: '1', selected: st.hanafi }, 'Hanafi'), h('option', { value: '0', selected: !st.hanafi }, 'Shafi\'i, Maliki, Hanbali'))];
+
+/* ---- nearby ---- */
+const findNear = () => run(async () => { say('Finding where you are…'); const p = await locate(); say('Finding masjids near you…'); let l = await overpass('3000,' + p.lat.toFixed(4) + ',' + p.lon.toFixed(4)); if (l.length < 5) l = await overpass('12000,' + p.lat.toFixed(4) + ',' + p.lon.toFixed(4)); st.near = l; save('near', l); keep(l); });
+function nearView() {
+  const p = st.pos, t = Date.now(), cur = p && Core.now(t, p.lat, p.lon, st.hanafi), nx = p && Core.next(t, p.lat, p.lon, st.hanafi);
+  const l = !p ? [] : withMine(st.near).map(m => ({ m, d: Core.metres(p.lat, p.lon, m.lat, m.lon) })).filter(x => x.d < 20000).map(x => {
+    const eta = t + x.d * 1.35 / 6 * 1000, c = [cur, nx].filter(Boolean).map(q => ({ q, j: Core.jamaat(jam(x.m), q) })).find(o => o.j && o.j >= eta - 2 * MIN); return { ...x, c, eta };
+  }).sort((a, b) => a.d - b.d).slice(0, 40);
+  return [h('header', { class: 'top' }, h('div', { class: 'in' }, h('h1', {}, 'Masjids near you'), h('p', {}, nx ? (cur ? cur.name + ' is in until ' + clock(cur.end) + '. ' : '') + 'Next: ' + nx.name + ', ' + clock(nx.start) : 'Find the closest ones and when jamaat stands.'))),
+    h('div', { class: 'in' }, h('button', { class: 'go wide', disabled: !!st.busy, onclick: findNear }, l.length ? 'Refresh' : 'Find masjids near me'), status(),
+      l.length > 0 && h('div', { style: 'margin-top:14px' }, l.map(x => h('div', { class: 'item' }, h('div', {}, h('b', {}, x.m.name), h('div', { class: 's' + (x.c ? ' good' : ' soft') }, dist(x.d) + (x.c ? '. ' + x.c.q.name + ' jamaat ' + clock(x.c.j) + ', in ' + dur((x.c.j - t) / MIN) : jam(x.m) ? '. No jamaat you can still catch' : '. Jamaat times not entered')), unsure(x.m) && h('div', { class: 's warn' }, unsure(x.m))), h('button', { onclick: () => detail(x.m) }, 'Open')))),
+      p && !l.length && !st.busy && h('p', { class: 'soft' }, 'No masjids saved for this area yet.'),
+      h('div', { class: 'row' }, h('button', { onclick: addHere }, 'I\'m at a masjid: add it')),
+      h('h2', { style: 'margin-top:28px' }, 'Share jamaat times'), h('p', { class: 'soft' }, Object.keys(st.jam).length ? Object.keys(st.jam).length + ' masjids have times on this phone. Send them to family and friends, or add theirs.' : 'No jamaat times on this phone yet. Add them at your own masjid, or paste a list a friend sends you.'),
+      h('div', { class: 'row' }, Object.keys(st.jam).length > 0 && h('button', { onclick: shareJam }, 'Share my times'), h('button', { onclick: pasteJam }, 'Paste a friend\'s times')))];
+}
+const open = (title, ...kids) => { const d = $('#dlg'); d.onclose = null; d.replaceChildren(h('h2', {}, title), ...kids.flat(9).filter(Boolean), h('div', { class: 'row' }, h('button', { onclick: () => shut() }, 'Close'))); if (!d.open) d.showModal(); }, shut = () => $('#dlg').close();
+function detail(m) {
+  const r = jam(m), line = (n, v) => h('div', { class: 'item' }, h('span', {}, n), h('b', {}, v || 'Not entered'));
+  const f = v => v && clock(new Date(2026, 0, 1, ...v.split(':')).getTime()), off = A && JSON.parse(A.state()).ignored.includes(m.id);
+  open(m.name, unsure(m) && h('p', { class: 's warn' }, unsure(m)), r && h('p', { class: 's soft' }, checked(r)), ['f', 'd', 'a'].map((k, i) => line(Core.NAMES[i], f(r?.[k]))), line('Maghrib', r?.m != null && (r.m ? r.m + ' min after sunset' : 'At sunset')), line('Isha', f(r?.i)), line('Jumu\'ah', f(r?.j)),
+    h('div', { class: 'row' }, dirs(m), h('button', { onclick: () => edit(m) }, r ? 'Edit times' : 'Add times')), A && h('div', { class: 'row' }, h('button', { onclick: () => { A.ignore(m.id, !off); shut(); } }, off ? 'Silence my phone here again' : 'Don\'t silence my phone here')));
+}
+function edit(m) {
+  if (m.id[0] === 'x') return open(m.name, h('p', {}, 'This is a made-up masjid in the example journey, so there\'s nothing to edit. Plan a real journey to add times.'));
+  const r = st.jam[m.id] || {}, t = (k, n) => h('div', {}, h('label', { htmlFor: 'j' + k }, n), h('input', { id: 'j' + k, type: 'time', value: r[k] || '' }));
+  open(m.name, h('p', { class: 's soft' }, 'Enter the time jamaat stands, from the masjid\'s board. Leave blank what you don\'t know.'), h('div', { class: 'two' }, t('f', 'Fajr'), t('d', 'Dhuhr'), t('a', 'Asr'), h('div', {}, h('label', { htmlFor: 'jm' }, 'Maghrib'), h('select', { id: 'jm' }, h('option', { value: '' }, 'Not known'), [0, 3, 5, 7, 10, 15].map(x => h('option', { value: x, selected: r.m === x }, x ? x + ' min after sunset' : 'At sunset')))), t('i', 'Isha'), t('j', 'Jumu\'ah')),
+    h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => { const o = { lat: m.lat, lon: m.lon, name: m.name, on: today() }; let n = 0; for (const k of 'fdaij') { const v = $('#j' + k).value; if (v) { o[k] = v; n++; } } if ($('#jm').value !== '') { o.m = +$('#jm').value; n++; } if (n) st.jam[m.id] = o; else delete st.jam[m.id]; save('jam', st.jam); shut(); draw(); } }, 'Save times')));
+}
+function shareJam() {
+  const text = 'Jamaat times from Sukoon. Copy this whole message, then in the app choose Nearby, Paste a friend\'s times.\n' + JSON.stringify(Object.entries(st.jam).map(([id, r]) => ({ id, ...r })));
+  if (A) return A.share(text);
+  const box = h('textarea', { rows: 6, readOnly: true, value: text }), b = h('button', { class: 'go', onclick: () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Copied'; }, () => { box.select(); b.textContent = 'Press and hold to copy'; }) }, 'Copy');
+  open('Share my times', h('p', { class: 'soft' }, 'Copy this and send it on WhatsApp.'), box, h('div', { class: 'row' }, b));
+}
+function pasteJam() {
+  const box = h('textarea', { rows: 6, id: 'paste' }), out = h('p', { role: 'status' });
+  open('Paste a friend\'s times', h('label', { htmlFor: 'paste' }, 'The message they sent'), box, out, h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => { try { let n = 0; for (const { id, ...r } of Core.cleanShared(box.value)) if (!st.jam[id] || r.on > st.jam[id].on) { st.jam[id] = r; n++; } save('jam', st.jam); draw(); out.textContent = n ? n + ' masjids added or updated.' : 'You already have the newest times for all of these.'; } catch (e) { out.textContent = e.message; } } }, 'Add these times')));
+}
+const addHere = () => run(async () => {
+  say('Finding your exact spot…'); const p = await locate(); if (p.acc > 60) throw new Error('Your location is only accurate to ' + Math.round(p.acc) + ' m. Step outside and try again.');
+  const name = h('input', { id: 'mname', placeholder: 'Masjid name' });
+  open('Add this masjid', h('label', { htmlFor: 'mname' }, 'Name'), name, h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => { const m = { id: 'm' + Date.now(), lat: p.lat, lon: p.lon, name: name.value.trim() || 'My masjid', named: true }; save('mine', [...mine(), m]); keep([m]); draw(); edit(m); } }, 'Add and enter times')));
+});
+
+/* ---- silence ---- */
+function quietView() {
+  const head = (t, s) => h('header', { class: 'top' }, h('div', { class: 'in' }, h('h1', {}, t), h('p', {}, s)));
+  if (!A) return [head('Quiet at the masjid', 'On an iPhone, Focus does this. Set it up once.'), h('div', { class: 'in' },
+    h('p', {}, 'Apple doesn\'t let apps like this one switch on silent mode by themselves, so your iPhone has to do it.'),
+    h('ol', {}, ['Open Settings, then Focus. Tap + and choose Custom. Name it Masjid.', 'Leave people and apps empty, so nobody gets through. Add family if you want them to.', 'Under Set a Schedule, choose Location. Search for your masjid and add it.', 'Repeat the location step for each masjid you go to.', 'Go to one and check the Focus icon appears, then disappears when you leave.'].map(x => h('li', {}, x))),
+    h('div', { class: 'msg' }, 'This covers masjids you\'ve added. A new masjid on a journey won\'t trigger it, so turn on silent mode yourself there.'), h('p', { class: 'soft' }, 'On Android, the Sukoon app does this automatically at every masjid it knows.'))];
+  const s = JSON.parse(A.state()), b = (t, f, go) => h('button', { class: go ? 'go' : '', onclick: () => { f(); setTimeout(draw, 300); } }, t), pick = (id, lab, opts, cur, f) => [h('label', { htmlFor: id }, lab), h('select', { id, onchange: e => { f(+e.target.value); setTimeout(draw, 300); } }, opts.map(([v, n]) => h('option', { value: v, selected: v === cur }, n)))];
+  const todo = [!s.fine && ['Allow location', 'location'], s.fine && !s.always && ['Allow location all the time', 'always', 'Open Permissions, then Location, and choose "Allow all the time". Otherwise it only works while the app is open.'], !s.battery && ['Allow background running', 'battery', 'Some phones stop apps in the background.'], s.silent && !s.dnd && ['Allow Do Not Disturb access', 'dnd', 'Fully silent needs this. Until then it uses vibrate.']].filter(Boolean);
+  return [head(s.active ? 'Your phone is quiet' : s.on ? 'Watching for masjids' : 'Quiet at the masjid', s.active ? 'At ' + s.where + '. Sound comes back when you leave.' : s.on ? (s.count ? s.count + ' masjids saved. ' : 'No masjids saved yet. Open Nearby to find some. ') + (s.next ? 'Next check: ' + s.next : '') : 'Your phone goes quiet when you enter, and gets its sound back when you leave.'),
+    h('div', { class: 'in' }, h('div', { class: 'row', style: 'margin-top:0' }, s.active && b('Turn sound back on', () => A.restore(), true), b(s.on ? 'Turn off' : 'Turn on', () => A.setOn(!s.on), !s.on && !s.active), !s.active && b('Quiet for 1 hour', () => A.quietHour())),
+      s.on && todo.length > 0 && h('div', { class: 'stop' }, h('h3', {}, 'Finish setup'), todo.map(([t, k, why]) => [why && h('p', { class: 's' }, why), h('div', { class: 'row' }, b(t, () => A.setup(k)))])),
+      pick('mode', 'At the masjid, set my phone to', [[0, 'Vibrate'], [1, 'Fully silent']], s.silent ? 1 : 0, v => A.setSilent(!!v)), pick('when', 'Watch for masjids', [[0, 'Around prayer times (saves battery)'], [1, 'All day']], s.allDay ? 1 : 0, v => A.setAllDay(!!v)), pick('rad', 'How close counts as inside', [40, 60, 100, 150].map(x => [x, x + ' metres']), s.radius, v => A.setRadius(v)),
+      h('h2', { style: 'margin-top:28px' }, 'Activity'), h('p', { class: 's soft log' }, s.log.split('\n').slice(0, 15).join('\n') || 'Every time your phone goes quiet or gets its sound back, it\'s listed here.'), s.log && b('Share activity', () => A.share(s.log)), h('p', { class: 's soft' }, 'Your location stays on your phone. Finding masjids and routes sends your place or route to OpenStreetMap services.'))];
+}
+function draw() {
+  const main = $('#main'), y = main.scrollTop, foc = document.activeElement?.id;
+  main.replaceChildren(...[st.tab === 'near' ? nearView() : st.tab === 'quiet' ? quietView() : st.trip && !st.form ? tripView() : tripForm()].flat().filter(Boolean)); main.scrollTop = y;
+  if (foc) document.getElementById(foc)?.focus({ preventScroll: true });
+  document.querySelectorAll('#nav button').forEach(b => b.dataset.t === st.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+}
+$('#nav').addEventListener('click', e => { const t = e.target.dataset.t; if (!t) return; st.tab = t; st.err = ''; save('tab', t); draw(); $('#main').scrollTop = 0; });
+window.sukoonRefresh = draw;
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#dlg').open && !(st.tab === 'trip' && (st.form || !st.trip))) draw(); });
+A?.setHanafi(st.hanafi);
+if (window.PREVIEW && !st.trip) example();
+draw();
+}
