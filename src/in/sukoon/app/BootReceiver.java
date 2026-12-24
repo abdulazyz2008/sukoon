@@ -7,6 +7,6 @@ public class BootReceiver extends BroadcastReceiver {
         Store s = new Store(c);
         String a = i.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) Ringer.restore(s, "phone or app restarted");
-        Scheduler.kick(s);
+        Scheduler.kick(s); Widget.refresh(c);
     }
 }

@@ -2,6 +2,8 @@
 <resources>
   <string name="app_name">Sukoon</string>
   <color name="ink">#17313B</color><color name="page">#F4F7F8</color><color name="accent">#0F6E7C</color>
+  <string name="widget_label">Next prayer starts</string>
+  <color name="w_bg">#FFFFFF</color><color name="w_ink">#10232A</color><color name="w_soft">#4A636B</color>
   <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
     <item name="android:colorPrimary">@color/ink</item>
     <item name="android:colorPrimaryDark">@color/ink</item>

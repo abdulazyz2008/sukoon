@@ -274,7 +274,7 @@ const DEMO = 'This is a preview, so live maps and location are off. The full app
 const locate = () => new Promise((ok, no) => {
   if (window.PREVIEW) return no(new Error(DEMO));
   if (!navigator.geolocation) return no(new Error('This browser can\'t share your location. Type your starting place instead.'));
-  navigator.geolocation.getCurrentPosition(p => { st.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; save('pos', st.pos); ok(st.pos); },
+  navigator.geolocation.getCurrentPosition(p => { st.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; save('pos', st.pos); if (A) A.place(st.pos.lat, st.pos.lon); ok(st.pos); },
     e => no(new Error(e.code === 1 ? 'Location is turned off for this app. Allow it in your phone\'s settings, or type your starting place.' : 'Couldn\'t find your location. Go near a window and try again, or type your starting place.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
 });
 async function get(url, opt, what) {
@@ -342,6 +342,14 @@ const age = r => Math.max(0, Math.round((new Date(today()) - new Date(r.on)) / 8
 const checked = r => { const a = age(r); return a > 30 ? h('span', { class: 'warn' }, 'Entered ' + a + ' days ago, may have changed') : 'Entered ' + (a === 0 ? 'today' : a === 1 ? 'yesterday' : a + ' days ago'); };
 const hue = i => 'var(--p' + i + ')';
 const planned = () => { const t = st.trip; return Core.plan({ pts: t.pts, depart: t.depart, masjids: t.demo ? t.masjids : withMine(t.masjids), jamaats: t.demo ? { ...demoJam, ...st.jam } : st.jam, hanafi: st.hanafi }); };
+
+// The Android home screen widget shows the next stop. The made-up example is never sent.
+let told = null;
+function tellWidget(r) {
+  if (!A) return;
+  const t = st.trip.demo ? '' : r.prayers.filter(p => p.stops[0]).map(({ stops: [s] }) => [Math.round(s.eta), s.m.name.replace(/\s+/g, ' '), s.jamaat || 0, s.m.sure === false ? 0 : 1].join('\t')).join('\n');
+  if (t !== told) A.stops(told = t);
+}
 
 /* ---- alerts: the Android app sets phone reminders; elsewhere the calendar does it ---- */
 const alertable = s => !st.trip.demo && s.eta - 15 * MIN > Date.now();
@@ -487,6 +495,7 @@ function drawMap(v, r, l) {
 }
 function draw() {
   const v = st.tab === 'trip' ? st.view : st.tab, full = v === 'search' || v === 'quiet', box = full ? $('#page') : $('#body'), y = box.scrollTop, foc = document.activeElement?.id, r = v === 'trip' && planned(), l = v === 'near' ? closest() : [];
+  if (r) tellWidget(r);
   document.body.dataset.view = v; $('#stage').style.setProperty('--h', v === 'home' ? $('#sheet').offsetHeight + 'px' : size());
   const put = (e, kids) => e.replaceChildren(...kids.flat(9).filter(Boolean));
   put($('#page'), full ? [h('div', { class: 'in' }, v === 'search' ? searchView() : quietView())] : []); put($('#body'), full ? [] : v === 'home' ? homeView() : v === 'near' ? nearView(l) : tripView(r));

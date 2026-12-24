@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void restore() { s.p.edit().putBoolean("manual", false).commit(); Ringer.restore(s, "you tapped the button"); }
         @JavascriptInterface public void quietHour() { s.p.edit().putBoolean("manual", true).commit(); Ringer.quiet(s, "your request, for 1 hour", System.currentTimeMillis() + 3600000); }
         @JavascriptInterface public void setSilent(boolean v) { s.p.edit().putBoolean("silent", v).commit(); if (v && !Ringer.dndAllowed(MainActivity.this)) setup("dnd"); }
-        @JavascriptInterface public void setHanafi(boolean v) { if (v != s.hanafi()) { s.p.edit().putBoolean("hanafi", v).commit(); kick(); } }
+        @JavascriptInterface public void setHanafi(boolean v) { if (v != s.hanafi()) { s.p.edit().putBoolean("hanafi", v).commit(); kick(); Widget.refresh(s.c); } }
         @JavascriptInterface public void setAllDay(boolean v) { s.p.edit().putBoolean("allday", v).commit(); kick(); }
         @JavascriptInterface public void setRadius(int m) { s.p.edit().putInt("radius", Math.max(30, Math.min(200, m))).commit(); }
         @JavascriptInterface public void ignore(String id, boolean yes) { s.ignore(id, yes); kick(); }
@@ -86,6 +86,10 @@ public class MainActivity extends Activity {
             List<Masjid> l = new ArrayList<Masjid>(); for (String x : tsv.split("\n")) { Masjid m = Masjid.parse(x); if (m != null) l.add(m); }
             try { s.merge(l); } catch (IOException e) { s.log("Could not save masjids. Is your storage full?"); } kick();
         }
+        /** Where the phone is, so prayer times are right before it has ever watched for a masjid. */
+        @JavascriptInterface public void place(double lat, double lon) { if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return; s.place(lat, lon); kick(); Widget.refresh(s.c); }
+        /** The journey's best stops for the widget; empty when there is no real journey. See NextUp. */
+        @JavascriptInterface public void stops(String tsv) { s.p.edit().putString("stops", tsv).commit(); Widget.refresh(s.c); }
         @JavascriptInterface public void remind(String at, String title, String text, double lat, double lon) { Scheduler.remind(s.c, Long.parseLong(at), title, text, lat, lon); }
         @JavascriptInterface public void share(final String t) { ui(new Runnable() { public void run() { startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "Share")); } }); }
         @JavascriptInterface public void setup(final String k) { ui(new Runnable() { public void run() {
