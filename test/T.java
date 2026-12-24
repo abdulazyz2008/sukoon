@@ -23,5 +23,19 @@ public class T {
     ok(d.reading(100,20,60,100000)==0&&d.reading(100,20,60,130000)==0,"40 m drift does not unmute");
     ok(d.reading(300,20,60,140000)==0&&d.reading(40,20,60,150000)==0&&d.reading(300,20,60,160000)==0&&d.inside(),"one stray reading does not unmute");
     ok(d.reading(350,20,60,181000)==2,"walking away: sound back");
+    // widget: prayer times from the window list, without the few minutes the watch adds in front
+    java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("h:mm a",Locale.ENGLISH); f.setTimeZone(z);
+    c.set(2026,11,23,14,0,0); c.set(Calendar.MILLISECOND,0); long now=c.getTimeInMillis(), H=3600000L, asr=w.get(2).start+5*60000L;
+    NextUp n=NextUp.of(now,z,true,la,lo,true,""); ok(n.title.equals("Asr "+f.format(new Date(asr))),"widget: next prayer, got "+n.title); ok(n.changes==asr,"widget: changes when Asr starts");
+    ok(!n.note.contains("stop"),"widget: no journey, no stop");
+    c.set(2026,11,23,23,50,0); ok(NextUp.of(c.getTimeInMillis(),z,true,la,lo,true,"").title.startsWith("Fajr 5:2"),"widget: after Isha comes tomorrow's Fajr");
+    ok(NextUp.of(now,z,true,la,lo,false,"").changes<asr,"widget: Shafi Asr is earlier");
+    n=NextUp.of(now,z,false,la,lo,true,""); ok(n.title.indexOf(':')<0&&n.note.contains("location"),"widget: unknown location shows no times");
+    String far=(now+2*H)+"\tFar Masjid\t"+(now+2*H+600000)+"\t1", near=(now+H)+"\tNear Masjid\t0\t1", gone=(now-H)+"\tPassed Masjid\t0\t1";
+    n=NextUp.of(now,z,true,la,lo,true,far+"\n"+gone+"\n"+near); ok(n.note.contains("3:00 PM")&&n.note.contains("Near Masjid")&&!n.note.contains("Passed"),"widget: next stop is the nearest one ahead, got "+n.note);
+    ok(n.note.contains("Jamaat time not known"),"widget: unknown jamaat is said"); ok(n.changes==now+H,"widget: changes when you reach the stop");
+    ok(NextUp.of(now,z,true,la,lo,true,far).note.contains("Jamaat 4:10 PM"),"widget: known jamaat time shown");
+    ok(NextUp.of(now,z,true,la,lo,true,(now+H)+"\tPlace\t0\t0").note.contains("may not be a masjid"),"widget: unclear place says so");
+    ok(!NextUp.of(now,z,true,la,lo,true,gone+"\nrubbish\nx\ty\tz\tq").note.contains("stop"),"widget: finished journey and junk ignored");
     System.out.println(bad==0?"ALL PASS":bad+" FAILED"); System.exit(bad);
   }}
