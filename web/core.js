@@ -67,23 +67,24 @@ const Core = (() => {
       const sec = Math.min(s, total), q = pts.find(p => p[2] >= sec) || pts[pts.length - 1], t = depart + sec * 1000, p = now(t, q[0], q[1], hanafi);
       if (p && !seen.has(p.key)) seen.set(p.key, { ...p, stops: [] });
     }
-    const A = pts[0], Z = pts[pts.length - 1];
+    const A = pts[0], Z = pts[pts.length - 1], all = [];
     for (const m of masjids) {
       const r = pass(pts, m.lat, m.lon); if (r.off > maxOff) continue;
       const extra = r.off * 1.4 / 6, eta = depart + (r.sec + extra) * 1000, p = now(eta, m.lat, m.lon, hanafi);
+      const j = p && jamaat(jamaats[m.id], p); all.push({ m, off: r.off, sec: r.sec, eta, p, end: p && p.end, jamaat: j, wait: j == null ? null : (j - eta) / MIN });
       if (!p || !seen.has(p.key) || eta > p.end - 15 * MIN) continue;
-      const j = jamaat(jamaats[m.id], p), wait = j == null ? null : (j - eta) / MIN;
+      const wait = j == null ? null : (j - eta) / MIN;
       const score = wait != null && wait >= 0 && wait <= 40 ? wait / 2 + extra / 30 : 40 + extra / 20 + Math.abs((eta - p.start) / MIN - 25) / 3 + (wait != null ? 10 : 0) + (m.named === false ? 6 : 0) + (m.sure === false ? 15 : 0);
       seen.get(p.key).stops.push({ m, off: r.off, eta, start: p.start, end: p.end, jamaat: j, wait, score });
     }
     const prayers = [...seen.values()].map(p => {
-      p.stops.sort((a, b) => a.score - b.score); p.count = p.stops.length; p.stops = p.stops.slice(0, 8);
+      p.stops.sort((a, b) => a.score - b.score); p.count = p.stops.length;
       const a = around(depart, A[0], A[1], hanafi).find(x => x.key === p.key), z = around(arrive, Z[0], Z[1], hanafi).find(x => x.key === p.key);
       p.before = depart >= a.start ? (a.end - depart) / MIN : null;       // already in when you set off
       p.after = arrive >= z.start && arrive < z.end ? (z.end - arrive) / MIN : null; // still in when you arrive
       return p;
     });
-    return { arrive, prayers };
+    return { arrive, prayers, all: all.sort((a, b) => a.eta - b.eta) };
   }
   // The map tags dargahs, eidgahs and ashurkhanas exactly like masjids, so the name has to tell them apart.
   const YES = /mas+j|\bmas+[iu]d\b|mosque|^maji[dt]\b|musall|مسجد|मस्जिद|మసీదు|మస్జిద్/i;
@@ -106,6 +107,12 @@ const Core = (() => {
     }
     return out.map(o => o.m);
   }
+  // A calendar file with an alert before each stop, for phones where the app itself cannot send reminders.
+  function calendar(stops, made) {
+    const z = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''), e = t => String(t).replace(/[\\;,]/g, '\\$&').replace(/\r?\n|\r/g, '\\n');
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Sukoon//Journey//EN', ...stops.flatMap(s => ['BEGIN:VEVENT', 'UID:' + s.id + '-' + s.at + '@sukoon', 'DTSTAMP:' + z(made), 'DTSTART:' + z(s.at), 'DTEND:' + z(s.at + 20 * MIN), 'SUMMARY:' + e(s.title), 'DESCRIPTION:' + e(s.text), 'GEO:' + s.lat + ';' + s.lon,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT15M', 'DESCRIPTION:' + e(s.title), 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR', ''].join('\r\n');
+  }
   const T = /^([01]?\d|2[0-3]):[0-5]\d$/;
   // Checks times pasted in from someone else before anything is kept.
   function cleanShared(text) {
@@ -118,6 +125,6 @@ const Core = (() => {
       return o;
     });
   }
-  return { NAMES, times, periods, now, next, metres, jamaat, thin, pass, plan, parseOsm, cleanShared };
+  return { NAMES, times, periods, now, next, metres, jamaat, thin, pass, plan, parseOsm, cleanShared, calendar };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

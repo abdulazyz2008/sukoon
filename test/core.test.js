@@ -37,4 +37,18 @@ ok(names(row(1, 'Jamia Masjid', '', '', '', 17), row(2, 'Jamia Masjid', '', '', 
 ok(names(row(1, 'Noor masjid', '', '', '', 17), row(2, 'Masjid Bilal', '', '', '', 17.0002)).length === 2, 'different names close together stay two masjids');
 r = C.plan({ pts, depart: at(15, 0), masjids: [{ ...M('u', 90, 50), sure: false }, { ...M('k', 92, 400), sure: true }], jamaats: {}, hanafi: true });
 ok(r.prayers[1].stops[0].m.id === 'k', 'a confirmed masjid is suggested before a slightly nearer unconfirmed place');
+// every masjid on the road, in the order you pass it
+r = C.plan({ pts, depart: at(9, 0), masjids: [M('b', 150, 100), M('a', 20, 300), M('far', 60, 5000)], jamaats: { b: { d: '13:30' } }, hanafi: true });
+ok(r.all?.map(s => s.m.id).join() === 'a,b', 'all masjids listed in road order, far ones left out');
+ok(r.all?.[0].p === null && near(r.all[0].eta, 9, 18), 'a masjid passed when no prayer is in still shows when you reach it');
+r = C.plan({ pts, depart: at(11, 0), masjids: [M('b', 150, 100)], jamaats: { b: { d: '13:30' } }, hanafi: true });
+ok(r.all?.[0].p?.name === 'Dhuhr' && hm(r.all[0].jamaat) === '13:30', 'the full list carries the prayer and its jamaat time');
+r = C.plan({ pts, depart: at(15, 0), masjids: Array.from({ length: 20 }, (_, i) => M('z' + i, 90 + i / 10, 100)), jamaats: {}, hanafi: true });
+ok(r.prayers[1].stops.length === 20, 'no masjid is hidden from a prayer');
+r = C.plan({ pts, depart: at(15, 0), masjids: [M('off', 0, 1900), M('on', 0, 50)], jamaats: {}, hanafi: true }); ok(r.all.map(s => s.m.id).join() === 'on,off', 'the full list is in order of the time shown');
+// calendar file: how an iPhone gets alerts
+const cal = C.calendar?.([{ id: 'n1', at: at(16, 30), title: 'Asr at Masjid A, B; C', text: 'line1\nline2', lat: 17.1, lon: 78.2 }], at(9, 0)) || '';
+ok(cal.startsWith('BEGIN:VCALENDAR\r\n') && cal.endsWith('END:VCALENDAR\r\n') && !/[^\r]\n/.test(cal), 'calendar file is well formed');
+ok(cal.includes('DTSTART:20261223T110000Z') && cal.includes('TRIGGER:-PT15M'), 'alert is 15 minutes before you reach the masjid');
+ok(cal.includes('SUMMARY:Asr at Masjid A\\, B\\; C') && cal.includes('line1\\nline2'), 'names from the map cannot break the calendar file');
 console.log(bad ? bad + ' FAILED' : 'ALL PASS'); process.exit(bad);

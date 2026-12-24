@@ -8,7 +8,7 @@ def swap(text, old, new):
     assert text.count(old) == 1, 'expected once: ' + old
     return text.replace(old, new)
 core = read('core.js').replace("if (typeof module !== 'undefined') module.exports = Core;\n", '')
-page = read('shell.html').replace('/*CORE*/', core).replace('/*APP*/', read('app.js'))
+page = read('shell.html').replace('/*CORE*/', core).replace('/*MAP*/', read('map.js')).replace('/*APP*/', read('app.js'))
 write(w.parent / 'assets' / 'index.html', page)
 
 # The website also gets a home screen icon and a saved copy for when there is no signal.
@@ -16,7 +16,6 @@ site = w.parent / 'site'
 head = '''<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Sukoon">
-<style>.top{padding-top:env(safe-area-inset-top)}</style>
 </head>'''
 web = swap(swap(page, '</head>', head), 'initial-scale=1"', 'initial-scale=1,viewport-fit=cover"')
 web = swap(web, '</body>', "<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>\n</body>")
