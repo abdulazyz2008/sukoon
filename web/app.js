@@ -249,6 +249,7 @@ function draw() {
   g.addEventListener('pointermove', e => { if (!from || (!dragged && Math.abs(e.clientY - from[0]) < 6)) return; dragged = true; sheet.classList.add('drag'); $('#stage').style.setProperty('--h', Math.max(100, from[1] + from[0] - e.clientY) + 'px'); });
   const end = () => { if (!from) return; from = null; const f = sheet.offsetHeight / $('#stage').clientHeight; /* measure before the slide animation is back on, or a quick flick reads the old height */ sheet.classList.remove('drag'); if (dragged) { snap(f < 0.32 ? 'peek' : f < 0.7 ? 'half' : 'full'); } };
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  g.addEventListener('mousedown', e => e.preventDefault()); // or a mouse picks up the map credit link behind the handle and the browser cancels our drag
   g.addEventListener('click', () => { if (dragged) { dragged = false; return; } snap(st.snap === 'peek' ? 'half' : st.snap === 'half' ? 'full' : 'peek'); });
 }
 const tool = (k, name, f) => h('button', { 'aria-label': name, onclick: f }, ic(k));
